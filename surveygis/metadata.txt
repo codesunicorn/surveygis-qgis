@@ -1,0 +1,22 @@
+[general]
+name=SurveyGIS
+qgisMinimumVersion=3.40
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Edit SurveyGIS project layers in QGIS and sync both ways
+about=Adds a SurveyGIS layer to the map as a GeoPackage on your computer, so you can edit it with any QGIS tool, also offline. A sync shows what it will send before it sends it, and asks when a feature was changed both here and on the server. Sign in with your SurveyGIS account; the server address can be changed for self-hosted installations.
+version=0.4.0
+author=SurveyGIS
+email=support@surveygis.in
+homepage=https://surveygis.in/docs/desktop-gis
+repository=https://github.com/codesunicorn/surveygis-qgis
+tracker=https://github.com/codesunicorn/surveygis-qgis/issues
+category=Web
+icon=icon.svg
+hasProcessingProvider=no
+experimental=False
+deprecated=False
+changelog=0.4.0 Surveyors get the layer read-only, as on the web. Outlines, fill and labels look as they do on the web.
+    0.3.0 Edits to different fields of one feature merge; review sheet with map outlines; the attribute form has labels, pick lists, date pickers and required fields.
+    0.2.1 A new feature whose reply was lost is no longer mistaken for someone else's and is not sent twice. A column added in QGIS no longer stops new server fields from appearing, or blanks one. A sync no longer stops at a shape that cannot be sent, and a server error no longer signs you out.
+    0.2.0 Layers are kept on disk and survive closing QGIS. Every kind of shape and value is preserved. Only real edits are sent, after a preview. Conflicts are shown and chosen one by one. Two-step sign-in, read-only for viewers, QGIS 4.
