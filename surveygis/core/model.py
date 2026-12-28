@@ -11,6 +11,17 @@ DIGITS = 9  # the server writes nine decimals
 FAMILY = {"Point": "Point", "MultiPoint": "Point", "LineString": "Line", "MultiLineString": "Line", "Polygon": "Polygon", "MultiPolygon": "Polygon"}
 
 
+def map_rights(project: Dict[str, Any]) -> Tuple[bool, bool]:
+    """Whether this account may add and change the features of a project, and delete them.
+
+    The server says so in the Map line of the project's access table: 2 is change,
+    3 is change and delete. A project can set it per role, so the role's name does
+    not answer the question.
+    """
+    level = ((project.get("my_access") or {}).get("levels") or {}).get("map") or 0
+    return level >= 2, level >= 3
+
+
 def family(geometry: Optional[Dict[str, Any]]) -> Optional[str]:
     return FAMILY.get((geometry or {}).get("type") or "")
 

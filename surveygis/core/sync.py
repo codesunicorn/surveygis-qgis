@@ -123,12 +123,22 @@ def make_plan(baseline: Dict[str, Dict[str, Any]], local: List[Dict[str, Any]], 
         if srv is None:
             continue
         if srv["version"] == base["version"]:
-            plan.delete.append({"id": fid, "version": base["version"], "name": name_of(base["properties"], fid), "geometry": base.get("geometry"), "at": base.get("geometry")})
+            plan.delete.append({"id": fid, "server": srv, "version": base["version"], "name": name_of(base["properties"], fid), "geometry": base.get("geometry"), "at": base.get("geometry")})
         else:
             plan.conflicts.append({"id": fid, "kind": "deleted_here", "row": None, "name": name_of(srv.get("properties"), fid), "local": None, "server": srv})
 
     plan.pull += [f for fid, f in on_server.items() if fid not in baseline]
     return plan
+
+
+def keep_deleted(plan: Plan) -> int:
+    """For an account that may not delete: what was removed here is received again
+    instead of being sent as a deletion. Returns how many that is."""
+    back = plan.delete + [c for c in plan.conflicts if c["kind"] == "deleted_here"]
+    plan.conflicts = [c for c in plan.conflicts if c["kind"] != "deleted_here"]
+    plan.delete = []
+    plan.pull += [x["server"] for x in back]
+    return len(back)
 
 
 def settle(plan: Plan, choices: Dict[str, Any]) -> None:

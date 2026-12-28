@@ -7,11 +7,13 @@ Edit a SurveyGIS project layer in QGIS and sync it both ways. Works in QGIS
 
 1. `./package.sh` writes `surveygis-qgis-<version>.zip`.
 2. In QGIS: **Plugins → Manage and Install Plugins… → Install from ZIP**.
+   (The released version is in the same window: search for SurveyGIS.)
 3. Open the SurveyGIS panel from the toolbar and sign in. Change the server
    address for a self-hosted installation.
-4. Choose organisation, project and layer, then **Add to map**. Supervisors,
-   administrators and owners can edit; surveyors and viewers get the layer
-   read-only.
+4. Choose organisation, project and layer, then **Add to map**. The project's
+   access settings decide what you may do on the map: by default owners,
+   administrators and supervisors edit and delete, editors edit but do not
+   delete, and surveyors and viewers get the layer read-only.
 5. Edit with any QGIS tool and save your edits. Select the layer, then
    **Sync the selected layer**. You see what will be sent before it is sent.
 

@@ -645,6 +645,43 @@ class PanelTest(unittest.TestCase):
         self.p.guard(self.p.add_to_map)
         self.assertTrue(self.layer("areas").readOnly())
 
+    def editing(self, name="areas"):
+        self.p.guard(self.p.add_to_map)
+        vl = self.layer(name)
+        self.iface.active = vl
+        self.assertFalse(vl.readOnly())
+        vl.startEditing()
+        return vl
+
+    def test_an_editor_changes_the_map(self):
+        self.s.role = "editor"
+        self.sign_in()
+        vl = self.editing()
+        vl.changeAttributeValue(1, vl.fields().indexFromName("name"), "office")
+        vl.commitChanges()
+        self.answer()
+        self.p.sync()
+        self.assertEqual(self.s.rows[self.a]["properties"]["name"], "office")
+
+    def test_an_editor_who_deletes_gets_the_feature_back(self):
+        self.s.role = "editor"
+        self.sign_in()
+        vl = self.editing()
+        vl.deleteFeature(1)
+        vl.commitChanges()
+        self.answer()
+        self.p.sync()
+        self.assertIn(self.a, self.s.rows)
+        self.assertEqual([f["name"] for f in vl.getFeatures()], ["a"])
+        self.assertIn("1 feature you removed was put back", self.log())
+        self.assertFalse(any(c[0] == "DELETE" for c in self.s.calls))
+
+    def test_a_project_that_lets_supervisors_only_look(self):
+        self.s.role, self.s.map_level = "supervisor", 1
+        self.sign_in()
+        self.p.guard(self.p.add_to_map)
+        self.assertTrue(self.layer("areas").readOnly())
+
     def test_role_taken_away_later_keeps_the_edits_here(self):
         self.sign_in()
         self.p.guard(self.p.add_to_map)

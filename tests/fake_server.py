@@ -8,6 +8,9 @@ import re
 import sys
 import urllib.parse
 
+# The server's default for the Map line of a project's access table: 1 look, 2 change, 3 change and delete.
+MAP_LEVEL = {"owner": 3, "admin": 3, "editor": 2, "supervisor": 3, "surveyor": 1, "viewer": 1}
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from surveygis.core.client import ConnectionProblem  # noqa: E402
@@ -17,6 +20,7 @@ class FakeServer:
     def __init__(self, layer_type="Geometry", role="admin", mfa=False):
         self.rows, self.ids, self.calls = {}, itertools.count(1), []
         self.layer_type, self.role, self.mfa = layer_type, role, mfa
+        self.map_level = None  # set when the project's table differs from the default
         self.schema, self.style, self.forms = [], {}, []
         self.lose = None  # called with (method, path): "before", "after" or None
         self.throttle = 0
@@ -25,6 +29,9 @@ class FakeServer:
         # "new" knows client_id and lists it where set, as the real server does,
         # "quiet" knows it but never lists it, "old" ignores it, "strict" refuses it.
         self.ids_mode, self.keys = "old", {}
+
+    def may_map(self):
+        return MAP_LEVEL[self.role] if self.map_level is None else self.map_level
 
     def add(self, geometry, **props):
         fid = f"f{next(self.ids):04d}"
@@ -71,7 +78,7 @@ class FakeServer:
         if path.endswith("/projects"):
             return 200, {"items": [{"id": "p1", "name": "Ward 7"}]}
         if path.endswith("/projects/p1"):
-            return 200, {"id": "p1", "my_role": self.role}
+            return 200, {"id": "p1", "my_role": self.role, "my_access": {"levels": {"map": self.may_map()}}}
         if path.endswith("/forms"):
             return 200, {"items": self.forms}
         if path.endswith("/layers"):

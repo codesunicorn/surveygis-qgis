@@ -6,7 +6,7 @@ import hashlib
 import os
 import time
 import urllib.parse
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from qgis.core import Qgis, QgsApplication, QgsProject, QgsSettings
 from qgis.PyQt.QtCore import QCoreApplication, Qt
@@ -29,8 +29,8 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from .core.client import ApiError, Client, ConnectionProblem, MfaRequired
-from .core.model import family
-from .core.sync import adopt_unsure, apply_plan, make_plan, settle
+from .core.model import family, map_rights
+from .core.sync import adopt_unsure, apply_plan, keep_deleted, make_plan, settle
 from .core.status import changes_of
 from .dialogs import ConflictDialog, ReviewDialog, summary
 from .local import Copy, LocalError, folder_of
@@ -38,7 +38,6 @@ from .net import qgis_transport
 
 NAME = "SurveyGIS"
 DEFAULT_SERVER = "https://api.surveygis.in"
-EDITORS = ("supervisor", "admin", "owner")  # surveyors only send responses
 
 
 class SurveyGISPlugin:
@@ -233,8 +232,9 @@ class SurveyGISPlugin:
         self.layers = self.client.layers(org["id"], project["id"]) if self.client and org and project else []
         _fill(self.layer_box, self.layers, lambda x: f"{x.get('name')} ({x.get('feature_count')})" if x.get("feature_count") is not None else x.get("name"))
 
-    def _editable(self, org: str, project: str) -> bool:
-        return (self.client.project(org, project).get("my_role") or "") in EDITORS
+    def _rights(self, org: str, project: str) -> Tuple[bool, bool]:
+        """May this account change the map of this project, and delete from it."""
+        return map_rights(self.client.project(org, project))
 
     # ------------------------------------------------------------ add to map
     def _folder(self, server: str, layer_id: str) -> str:
@@ -248,7 +248,7 @@ class SurveyGISPlugin:
         if not self.client or not (org and project and layer):
             raise ValueError("Choose an organisation, a project and a layer.")
         folder = self._folder(self.client.base, layer["id"])
-        editable = self._editable(org["id"], project["id"])
+        editable, deletable = self._rights(org["id"], project["id"])
         if os.path.exists(folder):
             copy = Copy(folder)
             self.say(f"Opened the copy of {layer.get('name')} already on this computer. Sync it to get the latest.")
@@ -266,7 +266,9 @@ class SurveyGISPlugin:
             raise ValueError("This layer is already on the map.")
         QgsProject.instance().addMapLayers(new)
         if not editable:
-            self.say("Only supervisors and administrators may change the map, so the layer is read-only.")
+            self.say("Your role may only look at the map of this project, so the layer is read-only.")
+        elif not deletable:
+            self.say("In this project you may add and change features, but not delete them.")
 
     # ------------------------------------------------------------ sync
     def sync(self, *_):
@@ -287,7 +289,7 @@ class SurveyGISPlugin:
             m = copy.meta
             if m["server"] != self.client.base:
                 raise ValueError(f"This layer belongs to {m['server']}. Sign in there to sync it.")
-            editable = self._editable(m["org"], m["project"])
+            editable, deletable = self._rights(m["org"], m["project"])
             server = self.client.features(m["org"], m["layer"])
             server = [f for f in server if family(f.get("geometry"))]
             found = adopt_unsure(copy, copy.base.all(), server, lambda: self.client.knows_client_id(m["org"], m["layer"]))
@@ -300,6 +302,8 @@ class SurveyGISPlugin:
             if not editable and (plan.uploads or plan.conflicts):
                 self.say("Your role may not change this project: your edits stay on this computer.")
                 plan.create, plan.update, plan.delete, plan.conflicts, plan.invalid = [], [], [], [], []
+            elif not deletable and (back := keep_deleted(plan)):
+                self.say(f"{back} {'feature you removed was' if back == 1 else 'features you removed were'} put back: your role may not delete from this project.")
             if plan.conflicts:
                 d = ConflictDialog(self.iface.mainWindow(), self.iface.mapCanvas(), plan.conflicts)
                 if not d.exec():

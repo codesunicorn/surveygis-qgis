@@ -9,9 +9,9 @@ from fake_server import FakeServer  # noqa: E402
 
 from surveygis.core.baseline import Baseline  # noqa: E402
 from surveygis.core.client import ApiError, Client, ConnectionProblem, MfaRequired, clean_server  # noqa: E402
-from surveygis.core.model import canonical, changed_props, column_names, field_plan, for_layer, same_geometry, same_value  # noqa: E402
+from surveygis.core.model import canonical, changed_props, column_names, field_plan, for_layer, map_rights, same_geometry, same_value  # noqa: E402
 from surveygis.core.status import changes_of, status_of  # noqa: E402
-from surveygis.core.sync import MINE, THEIRS, Store, adopt_unsure, apply_plan, make_plan, new_id, settle  # noqa: E402
+from surveygis.core.sync import MINE, THEIRS, Store, adopt_unsure, apply_plan, keep_deleted, make_plan, new_id, settle  # noqa: E402
 
 
 def sq(x, y=0.0):
@@ -531,6 +531,41 @@ class RandomTest(unittest.TestCase):
             self.assertEqual(m.base.pending(), [], seed)
             for v in s.rows.values():
                 self.assertNotIsInstance(v["properties"].get("depth"), (list, dict), seed)
+
+
+class RightsTest(unittest.TestCase):
+    def test_the_map_line_of_the_project_decides_not_the_role_name(self):
+        def of(level, role="surveyor"):
+            return map_rights({"my_role": role, "my_access": {"levels": {"map": level}}})
+
+        self.assertEqual([of(0), of(1), of(2), of(3)], [(False, False), (False, False), (True, False), (True, True)])
+        self.assertEqual(of(1, "supervisor"), (False, False))  # this project took it away
+        self.assertEqual(map_rights({"my_role": "owner"}), (False, False))  # no table, no change
+
+
+class NoDeleteTest(SyncTest):
+    """Somebody who may add and change features but not delete them."""
+
+    def kept(self):
+        plan = plan_of(self.client, self.m)
+        n = keep_deleted(plan)
+        return n, plan, apply_plan(self.client, "o1", "l1", plan, self.m)
+
+    def test_a_removed_feature_is_put_back_and_the_rest_is_sent(self):
+        self.row(self.a)["properties"]["name"] = "A"
+        self.m.rows.pop(self.m._by(self.b))
+        n, plan, res = self.kept()
+        self.assertEqual((n, res.updated, res.deleted, res.failed, res.stopped), (1, 1, 0, [], ""))
+        self.assertEqual([w[0] for w in self.writes()], ["PATCH"])
+        self.assertIn(self.b, self.s.rows)
+        self.assertEqual(self.row(self.b)["properties"], {"name": "b"})
+
+    def test_a_removed_feature_that_changed_on_the_server_is_put_back_without_asking(self):
+        self.m.rows.pop(self.m._by(self.b))
+        self.s.edit(self.b, name="theirs")
+        n, plan, res = self.kept()
+        self.assertEqual((n, plan.conflicts, res.conflicts), (1, [], 0))
+        self.assertEqual(self.row(self.b)["properties"], {"name": "theirs"})
 
 
 if __name__ == "__main__":
